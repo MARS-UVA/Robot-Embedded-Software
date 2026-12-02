@@ -21,6 +21,8 @@
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "driver/ledc.h"
+
 
 /* Full definition of the opaque type declared in DRV8711.h */
 struct drv8711_t {
@@ -30,6 +32,7 @@ struct drv8711_t {
     gpio_num_t reset_pin;
     gpio_num_t sleep_pin;
     spi_device_handle_t spi_handle;
+    ledc_channel_t channel;
 };
 
 static esp_err_t drv8711_write_register(drv8711_handle_t handle,
@@ -64,12 +67,24 @@ esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
     dev->reset_pin  = config->reset_pin;
     dev->sleep_pin  = config->sleep_pin;
 
+    //all this needs to be configurable
+    ledc_channel_config_t ledc_channel = {
+        .gpio_num = config->step_pin,
+        .speed_mode = MOTOR_PWM_SPEED_MODE,
+        .channel = config->channel,
+        .intr_type = LEDC_INTR_DISABLE,
+        .timer_sel = LEDC_TIMER_0,
+        .duty = 0,
+        .hpoint = 0
+    };
+    ledc_channel_config(&ledc_channel); //handle error
+
+    dev->channel = LEDC_CHANNEL_0; //hardcoded
     // RESET, nSLEEP, STEP and DIR are all outputs
     gpio_config_t io_conf = {
         .mode = GPIO_MODE_OUTPUT,
         .pin_bit_mask = (1ULL << config->reset_pin) 
-                      | (1ULL << config->sleep_pin) 
-                      | (1ULL << config->step_pin)  
+                      | (1ULL << config->sleep_pin)  
                       | (1ULL << config->dir_pin),
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -135,18 +150,18 @@ esp_err_t drv8711_deinit(drv8711_handle_t handle)
     return ESP_OK;
 }
 
-esp_err_t drv8711_step(drv8711_handle_t handle)
+esp_err_t drv8711_step(drv8711_handle_t handle, uint32_t duty_cycle)
 {
     if (handle == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    esp_err_t err = gpio_set_level(handle->step_pin, 1);
-    esp_rom_delay_us(3);
-
-    gpio_set_level(handle->step_pin, 0);
-    esp_rom_delay_us(3);
-    return err;
+    err = ledc_set_duty(MOTOR_PWM_SPEED_MODE, handle->channel, duty_cycle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    // commit new duty cycle to hardware register
+    return ledc_update_duty(MOTOR_PWM_SPEED_MODE, handle->channel);
 }
 
 esp_err_t drv8711_set_dir(drv8711_handle_t handle, bool dir)

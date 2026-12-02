@@ -24,6 +24,7 @@
     gpio_num_t reset_pin;
     gpio_num_t sleep_pin;
     spi_host_device_t spi_host;
+    ledc_channel_t channel;
  } drv8711_config_t;
 
  /**
@@ -84,7 +85,7 @@ esp_err_t drv8711_deinit(drv8711_handle_t handle);
  * @param handle Driver handle returned by drv8711_init().
  * @return esp_err_t ESP_OK on success, or an error code on failure.
  */
-esp_err_t drv8711_step(drv8711_handle_t handle);
+esp_err_t drv8711_step(drv8711_handle_t handle, uint32_t duty_cycle);
 
 /**
  * @brief Sets the direction of the motor.
