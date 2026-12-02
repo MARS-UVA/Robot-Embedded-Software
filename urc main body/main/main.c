@@ -6,9 +6,9 @@
 #include "stdbool.h"
 #include "driver/ledc.h"
 
-#define MOTOR_PWM_SPEED_MODE   LEDC_LOW_SPEED_MODE
-#define MOTOR_PWM_TIMER        LEDC_TIMER_0 //make variable
-#define MOTOR_PWM_DUTY_RES     LEDC_TIMER_8_BIT      // 0 to 255 range to match your uint8_t duty
+
+
+#define MOTOR_PWM_TIMER        0
 #define MOTOR_PWM_FREQ         5000    
 
 
@@ -35,15 +35,15 @@ void app_main(void)
     };
 
     ledc_timer_config_t ledc_timer = {
-        .speed_mode       = MOTOR_PWM_SPEED_MODE,
+        .speed_mode       = LEDC_LOW_SPEED_MODE,
         .timer_num        = MOTOR_PWM_TIMER,
-        .duty_resolution  = MOTOR_PWM_DUTY_RES, // 0-255 range
+        .duty_resolution  = LEDC_TIMER_8_BIT, // 0-255 range
         .freq_hz          = MOTOR_PWM_FREQ,             // 5 kHz frequency
         .clk_cfg          = LEDC_AUTO_CLK
     };
     ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
     drv8711_handle_t handle;
-    drv8711_init(&handle, &config);
+    drv8711_init(&handle, &config, MOTOR_PWM_TIMER);
     //drv8711_apply_default_profile(handle);
 
     printf("ctrl register: %X\n", drv8711_read_register(handle, HPSD_REG_CTRL));

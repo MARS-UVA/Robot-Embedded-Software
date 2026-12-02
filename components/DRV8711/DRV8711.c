@@ -72,7 +72,7 @@ uint16_t drv8711_read_register(drv8711_handle_t handle, uint8_t address){
 }
 
 
-esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
+esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config, int timer_num)
 {
     if (handle == NULL || config == NULL) {
         return ESP_ERR_INVALID_ARG;
@@ -94,13 +94,16 @@ esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
         .speed_mode = MOTOR_PWM_SPEED_MODE,
         .channel = config->channel,
         .intr_type = LEDC_INTR_DISABLE,
-        .timer_sel = LEDC_TIMER_0,
+        .timer_sel = timer_num,
         .duty = 0,
         .hpoint = 0
     };
-    ledc_channel_config(&ledc_channel); //handle error
+    esp_err_t err = ledc_channel_config(&ledc_channel);
+    if (err != ESP_OK) {
+        goto fail;
+    }
 
-    dev->channel = LEDC_CHANNEL_0; //hardcoded
+    dev->channel = timer_num; //hardcoded
     // RESET, nSLEEP, STEP and DIR are all outputs
     gpio_config_t io_conf = {
         .mode = GPIO_MODE_OUTPUT,
@@ -111,7 +114,7 @@ esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    esp_err_t err = gpio_config(&io_conf);
+    err = gpio_config(&io_conf);
     if (err != ESP_OK) {
         goto fail;
     }

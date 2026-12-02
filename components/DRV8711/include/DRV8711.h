@@ -70,7 +70,8 @@ typedef enum {
  * @return esp_err_t ESP_OK on success, or an error code on failure.
  */
 esp_err_t drv8711_init(drv8711_handle_t *handle,
-                       const drv8711_config_t *config);
+                       const drv8711_config_t *config,
+                        int motor_num);
 
 /**
  * @brief Deinitializes the DRV8711 driver.
