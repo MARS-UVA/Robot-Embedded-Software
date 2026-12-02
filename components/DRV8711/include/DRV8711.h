@@ -96,3 +96,9 @@ esp_err_t drv8711_step(drv8711_handle_t handle, uint32_t duty_cycle);
  * @return esp_err_t ESP_OK on success, or an error code on failure.
  */
 esp_err_t drv8711_set_dir(drv8711_handle_t handle, bool dir);
+
+uint16_t drv8711_read_register(drv8711_handle_t handle, uint8_t address);
+void drv8711_apply_default_profile(drv8711_handle_t handle);
+void drv8711_set_step_mode(drv8711_handle_t handle, drv8711_step_mode_t mode);
+void drv8711_set_current_mA(drv8711_handle_t handle, uint16_t current_ma);
+

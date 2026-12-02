@@ -44,7 +44,16 @@ void app_main(void)
     ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
     drv8711_handle_t handle;
     drv8711_init(&handle, &config);
-    
-    drv8711_step(handle, 150);
+    //drv8711_apply_default_profile(handle);
+
+    printf("ctrl register: %X\n", drv8711_read_register(handle, HPSD_REG_CTRL));
+    printf("torque register: %X\n", drv8711_read_register(handle, HPSD_REG_TORQUE));
+    printf("blank register: %X\n", drv8711_read_register(handle, HPSD_REG_BLANK));
+    printf("stall register: %X\n", drv8711_read_register(handle, HPSD_REG_STALL));
     printf("running task \n");
+
+    drv8711_step(handle, 150);
+
+
+    printf("finish task \n");
 }

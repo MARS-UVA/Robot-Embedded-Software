@@ -53,6 +53,25 @@ static esp_err_t drv8711_write_register(drv8711_handle_t handle,
     return spi_device_transmit(handle->spi_handle, &t);
 }
 
+
+uint16_t drv8711_read_register(drv8711_handle_t handle, uint8_t address){
+    uint16_t packet = (1 << 15) | ((uint16_t)(address & 0x07) << 12);
+    packet = (packet >> 8) | (packet << 8);
+
+    spi_transaction_t t = {
+        .flags = 0,
+        .length = 16,
+        .tx_buffer = &packet, 
+        .rx_buffer = &packet
+    };
+    
+    spi_device_transmit(handle->spi_handle, &t);
+
+    packet = (packet >> 8) | (packet << 8);
+    return packet & 0x0FFF;
+}
+
+
 esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
 {
     if (handle == NULL || config == NULL) {
@@ -152,8 +171,49 @@ esp_err_t drv8711_deinit(drv8711_handle_t handle)
     return ESP_OK;
 }
 
-esp_err_t drv8711_set_current_mA(uint16_t current_ma){
+void drv8711_set_current_mA(drv8711_handle_t handle, uint16_t current_ma){
+    if (handle == NULL){
+        return;
+    }
+    if (current_ma > 16000) {
+        current_ma = 16000; // maximum current limit 16 A
+    }
+
+    uint8_t isgain_bits = 0b11;
+    uint32_t torque_bits = (384 * current_ma) / 6875; // double check this calculation
+
+    while (torque_bits > 0xFF){
+        isgain_bits--;
+        torque_bits >>= 1;
+    }
     
+    uint16_t current_ctrl = drv8711_read_register(handle, HPSD_REG_CTRL);
+    current_ctrl = (current_ctrl & 0b110011111111) | (isgain_bits << 8);
+    drv8711_write_register(handle, HPSD_REG_CTRL, current_ctrl);
+
+    uint16_t current_torque = drv8711_read_register(handle, HPSD_REG_TORQUE);
+    current_torque = (current_torque & 0b111100000000) | (torque_bits & 0xFF);
+    drv8711_write_register(handle, HPSD_REG_TORQUE, current_torque);
+}
+
+void drv8711_set_step_mode(drv8711_handle_t handle, drv8711_step_mode_t mode) {
+    uint16_t current_ctrl = drv8711_read_register(handle, HPSD_REG_CTRL);
+    current_ctrl = (current_ctrl & 0b111110000111) | (mode << 3);
+    drv8711_write_register(handle, HPSD_REG_CTRL, current_ctrl);
+}
+
+void drv8711_apply_default_profile(drv8711_handle_t handle){
+    drv8711_write_register(handle, HPSD_REG_OFF, 0x030);   
+    drv8711_write_register(handle, HPSD_REG_BLANK, 0x080); 
+    drv8711_write_register(handle, HPSD_REG_STALL, 0x040); 
+    drv8711_write_register(handle, HPSD_REG_DRIVE, 0xA59); 
+    
+    // Fixed: calling corrected syntax targets directly
+    drv8711_set_current_mA(handle, 10000);  
+    drv8711_set_step_mode(handle, MICROSTEP_1);   
+    
+    uint16_t current_ctrl = drv8711_read_register(handle, HPSD_REG_CTRL);
+    drv8711_write_register(handle, HPSD_REG_CTRL, current_ctrl | (1 << 0)); 
 }
 
 esp_err_t drv8711_step(drv8711_handle_t handle, uint32_t duty_cycle)
