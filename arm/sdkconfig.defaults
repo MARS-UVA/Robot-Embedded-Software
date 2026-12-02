@@ -1,0 +1,10 @@
+CONFIG_IDF_TARGET="esp32s3"
+
+# micro-ROS over XRCE-DDS with our own transport (no WiFi/Ethernet netif)
+CONFIG_MICRO_ROS_ESP_XRCE_DDS_MIDDLEWARE=y
+CONFIG_MICRO_ROS_ESP_UART_TRANSPORT=y
+
+# The native USB port (USB-Serial-JTAG) carries micro-ROS traffic, so keep logs off it.
+# Logs go to UART0 (GPIO43 TX / GPIO44 RX) instead.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
