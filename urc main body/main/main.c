@@ -23,10 +23,21 @@ void app_main(void)
     };
     spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
 
-    drv8711_config_t config = {
+    drv8711_config_t config1 = {
         .spi_cs_pin = GPIO_NUM_9,
         .step_pin = GPIO_NUM_12,
         .dir_pin = GPIO_NUM_11,
+        .sleep_pin = GPIO_NUM_8,
+        .fault_pin = GPIO_NUM_15,
+        .reset_pin = GPIO_NUM_5,
+        .spi_host = SPI2_HOST,
+         .channel = LEDC_CHANNEL_0
+    };
+
+    drv8711_config_t config2 = {
+        .spi_cs_pin = GPIO_NUM_15, //change
+        .step_pin = GPIO_NUM_3, //change
+        .dir_pin = GPIO_NUM_8, //change
         .sleep_pin = GPIO_NUM_8,
         .fault_pin = GPIO_NUM_15,
         .reset_pin = GPIO_NUM_5,
@@ -42,17 +53,20 @@ void app_main(void)
         .clk_cfg          = LEDC_AUTO_CLK
     };
     ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
-    drv8711_handle_t handle;
-    drv8711_init(&handle, &config, MOTOR_PWM_TIMER);
+    drv8711_handle_t handle1;
+    drv8711_handle_t handle2;
+    drv8711_init(&handle1, &config1, MOTOR_PWM_TIMER);
+    drv8711_init(&handle2, &config2, MOTOR_PWM_TIMER);
     //drv8711_apply_default_profile(handle);
 
-    printf("ctrl register: %X\n", drv8711_read_register(handle, HPSD_REG_CTRL));
+    /*printf("ctrl register: %X\n", drv8711_read_register(handle, HPSD_REG_CTRL));
     printf("torque register: %X\n", drv8711_read_register(handle, HPSD_REG_TORQUE));
     printf("blank register: %X\n", drv8711_read_register(handle, HPSD_REG_BLANK));
-    printf("stall register: %X\n", drv8711_read_register(handle, HPSD_REG_STALL));
+    printf("stall register: %X\n", drv8711_read_register(handle, HPSD_REG_STALL));*/
     printf("running task \n");
 
-    drv8711_step(handle, 150);
+    drv8711_step(handle1, 150);
+    drv8711_step(handle2, 150);
 
 
     printf("finish task \n");
