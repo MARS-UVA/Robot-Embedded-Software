@@ -44,10 +44,7 @@ void app_main(void)
     ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
     drv8711_handle_t handle;
     drv8711_init(&handle, &config);
-
-    while(true) {
-        printf("running task \n");
-        drv8711_step(handle, 150);
-        esp_rom_delay_us(100);
-    }
+    
+    drv8711_step(handle, 150);
+    printf("running task \n");
 }

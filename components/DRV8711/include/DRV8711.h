@@ -14,6 +14,7 @@
  #include "esp_err.h"
  #include "hal/gpio_types.h"
  #include "driver/spi_master.h"
+ #include "driver/ledc.h"
 
  typedef struct {
     gpio_num_t spi_cs_pin;

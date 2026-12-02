@@ -23,6 +23,8 @@
 #include "freertos/task.h"
 #include "driver/ledc.h"
 
+#define MOTOR_PWM_SPEED_MODE LEDC_LOW_SPEED_MODE
+
 
 /* Full definition of the opaque type declared in DRV8711.h */
 struct drv8711_t {
@@ -150,13 +152,17 @@ esp_err_t drv8711_deinit(drv8711_handle_t handle)
     return ESP_OK;
 }
 
+esp_err_t drv8711_set_current_mA(uint16_t current_ma){
+    
+}
+
 esp_err_t drv8711_step(drv8711_handle_t handle, uint32_t duty_cycle)
 {
     if (handle == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    err = ledc_set_duty(MOTOR_PWM_SPEED_MODE, handle->channel, duty_cycle);
+    esp_err_t err = ledc_set_duty(MOTOR_PWM_SPEED_MODE, handle->channel, duty_cycle);
     if (err != ESP_OK) {
         return err;
     }
