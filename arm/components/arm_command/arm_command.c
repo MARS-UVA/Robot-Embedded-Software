@@ -14,7 +14,7 @@ static esp_err_t s_command_init()
         .parity = 0,
         .stop_bits = 1,
         .flow_ctrl = 0,
-        .source_clk = 4,
+        .source_clk = UART_SCLK_DEFAULT,
     };
 
     const int uart_buffer_size_rx = (1024 * 2); // setup UART buffered RX IO with event queue
@@ -30,35 +30,55 @@ static esp_err_t s_command_init()
 
 static void s_command_read(arm_command_packet_t *packet)
 {
-    uint8_t RxBuffer[sizeof(arm_command_packet_t)] = {0};
+    uint8_t rx_buffer[sizeof(arm_command_packet_t)] = {0};
+    uint8_t byte;
 
-    uart_read_bytes(
-        UART_NUM_1,
-        RxBuffer,
-        sizeof(arm_command_packet_t),
-        0
-    );
-
-    if (RxBuffer[0] == 0xFF)
+    while (uart_read_bytes(UART_NUM_1, &byte, 1, pdMS_TO_TICKS(10)) == 1)
     {
-        packet->invalid = 0;
-        packet->header = RxBuffer[1];
-        packet->stepper1 = RxBuffer[2];
-        packet->stepper2 = RxBuffer[3];
-        packet->stepper3 = RxBuffer[4];
+        if (byte != 0xFF)
+        {
+            continue;
+        }
+
+        rx_buffer[0] = byte;
+        const int length = uart_read_bytes(
+            UART_NUM_1,
+            &rx_buffer[1],
+            sizeof(rx_buffer) - 1,
+            pdMS_TO_TICKS(10)
+        );
+
+        if (length == sizeof(rx_buffer) - 1)
+        {
+            packet->invalid = 0;
+            packet->header = rx_buffer[1];
+            packet->stepper1 = rx_buffer[2];
+            packet->stepper2 = rx_buffer[3];
+            packet->stepper3 = rx_buffer[4];
+            return;
+        }
     }
-    else {
-        packet->invalid = 0xFF;
-    }
+
+    packet->invalid = 0xFF;
 }
 
 void arm_command_task(void *pvParameters)
 {
-    s_command_init();
+    const esp_err_t init_result = s_command_init();
+    if (init_result != ESP_OK)
+    {
+        vTaskDelete(NULL);
+        return;
+    }
 
     arm_command_packet_t pkt = {1, 0, 0, 0, 0};
 
     QueueHandle_t queue = (QueueHandle_t)pvParameters;
+    if (queue == NULL)
+    {
+        vTaskDelete(NULL);
+        return;
+    }
 
     while (true)
     {
@@ -66,9 +86,10 @@ void arm_command_task(void *pvParameters)
         if (pkt.invalid == 0)
         {
             xQueueOverwrite(queue, &pkt);
-            pkt.invalid = 1; // Mark invalid so packet is not reused
             uart_write_bytes(UART_NUM_1, &pkt, sizeof(arm_command_packet_t));
+            pkt.invalid = 1; // Mark invalid so packet is not reused
+
         }
-        vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDelay(pdMS_TO_TICKS(1));
     }
 }

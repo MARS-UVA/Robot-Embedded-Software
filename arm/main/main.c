@@ -1,11 +1,11 @@
-#include "arm_controller.h"
+#include "arm_command.h"
 #include "arm_command.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 void app_main(void)
 {
-    QueueHandle_t command_queue = xQueueCreate(10, sizeof(arm_command_packet_t));
+    QueueHandle_t command_queue = xQueueCreate(1, sizeof(arm_command_packet_t));
 
     // xTaskCreate(
     //     arm_controller_task,    // Task function
