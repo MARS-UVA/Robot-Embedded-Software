@@ -66,7 +66,9 @@ static esp_err_t s_init_motors(drv8711_handle_t motors[])
     
     for (size_t i = 0; i < NUM_NEMA; i++) {
         drv8711_init(&motors[i], &config[i]);
+        drv8711_set_current_mA(motors[i], 2000);
     }
+
 
     return ESP_OK;
 
