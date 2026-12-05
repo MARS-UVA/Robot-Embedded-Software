@@ -1,32 +1,43 @@
 /**
- * @file drv8711.h
- * @author Cole Luba
+ * @file DRV8711.h
  * @author Rishul Sharma
+ * @author Cole Luba
  * @author Josalin Wang
  * @brief Header file for DRV8711 driver.
- * @version 0.1
+ * @version 0.2
  * 
  * @details 
  */
 
- #pragma once
+#pragma once
 
- #include "esp_err.h"
- #include "hal/gpio_types.h"
- #include "driver/spi_master.h"
+#include "esp_err.h"
+#include "hal/gpio_types.h"
+#include "driver/spi_master.h"
+#include "driver/ledc.h"
 
- typedef struct {
-    gpio_num_t spi_cs_pin;
-    gpio_num_t step_pin;
-    gpio_num_t dir_pin;
-    gpio_num_t enable_pin;
-    gpio_num_t fault_pin;
-    gpio_num_t reset_pin;
-    gpio_num_t sleep_pin;
-    spi_host_device_t spi_host;
- } drv8711_config_t;
+/**
+ * @brief Configuration used to initialize a DRV8711 driver instance.
+ *
+ * Passed to drv8711_init(). Specifies the GPIO pins wired to the
+ * DRV8711, the SPI host and LEDC channel/timer to use, and the initial
+ * STEP PWM frequency.
+ */
+typedef struct {
+    gpio_num_t spi_cs_pin;     /**< GPIO used as SPI chip-select for the DRV8711. */
+    gpio_num_t step_pin;       /**< GPIO driven by LEDC as the STEP pulse output. */
+    gpio_num_t dir_pin;        /**< GPIO output controlling motor direction. */
+    gpio_num_t enable_pin;     /**< GPIO output wired to the DRV8711 enable line. */
+    gpio_num_t fault_pin;      /**< GPIO input wired to the DRV8711 nFAULT line. */
+    gpio_num_t reset_pin;      /**< GPIO output wired to the DRV8711 RESET line. */
+    gpio_num_t sleep_pin;      /**< GPIO output wired to the DRV8711 nSLEEP line. */
+    spi_host_device_t spi_host;/**< SPI host peripheral to attach the DRV8711 to. */
+    int channel_num;           /**< LEDC channel used for the STEP PWM signal. */
+    int timer_num;             /**< LEDC timer used for the STEP PWM signal. */
+    uint32_t default_freq;     /**< Initial STEP PWM frequency in Hz. */
+} drv8711_config_t;
 
- /**
+/**
  * @brief Opaque handle for the DRV8711 driver.
  */
  typedef struct drv8711_t *drv8711_handle_t;
@@ -78,13 +89,6 @@ esp_err_t drv8711_init(drv8711_handle_t *handle,
  */
 esp_err_t drv8711_deinit(drv8711_handle_t handle);
 
-/**
- * @brief Steps the motor once.
- * 
- * @param handle Driver handle returned by drv8711_init().
- * @return esp_err_t ESP_OK on success, or an error code on failure.
- */
-esp_err_t drv8711_step(drv8711_handle_t handle);
 
 /**
  * @brief Sets the direction of the motor.
@@ -94,3 +98,54 @@ esp_err_t drv8711_step(drv8711_handle_t handle);
  * @return esp_err_t ESP_OK on success, or an error code on failure.
  */
 esp_err_t drv8711_set_dir(drv8711_handle_t handle, bool dir);
+
+
+/**
+ * @brief Sets the frequency to change motor speed.
+ * 
+ * @param handle Driver handle returned by drv8711_init().
+ * @param freq New frequncy to be set to.
+ * @return esp_err_t ESP_OK on success, or an error code on failure.
+ */
+esp_err_t drv8711_set_freq(drv8711_handle_t handle, uint32_t freq);
+
+/**
+ * @brief Reads a 12-bit value from a DRV8711 register over SPI.
+ *
+ * @param handle Driver handle returned by drv8711_init().
+ * @param address Register address to read (see drv8711_reg_addr_t).
+ * @return uint16_t The 12-bit register value.
+ */
+uint16_t drv8711_read_register(drv8711_handle_t handle, uint8_t address);
+
+/**
+ * @brief Applies a fixed set of default decay/current/microstep settings
+ *        and enables the driver outputs.
+ *
+ * @param handle Driver handle returned by drv8711_init().
+ */
+void drv8711_apply_default_profile(drv8711_handle_t handle);
+
+/**
+ * @brief Sets the microstepping mode.
+ *
+ * @param handle Driver handle returned by drv8711_init().
+ * @param mode Desired microstep mode.
+ */
+void drv8711_set_step_mode(drv8711_handle_t handle, drv8711_step_mode_t mode);
+
+/**
+ * @brief Sets the motor current limit.
+ *
+ * @param handle Driver handle returned by drv8711_init().
+ * @param current_ma Desired current limit in mA, clamped to 16000 mA max.
+ */
+void drv8711_set_current_mA(drv8711_handle_t handle, uint16_t current_ma);
+
+/**
+ * @brief Converts velocity to frequency
+ *
+ * @param handle Driver handle returned by drv8711_init().
+ * @param v desired velocity.
+ */
+uint32_t drv8711_velocity_to_freq(drv8711_handle_t handle, uint32_t v);

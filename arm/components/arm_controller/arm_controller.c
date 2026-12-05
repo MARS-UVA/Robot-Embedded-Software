@@ -1,41 +1,98 @@
 #include "arm_controller.h"
-
-#include "a4990.h"
+#include "drv8711.h"
+#include "arm_communication.h"
 #include "driver/ledc.h"
 #include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_err.h"
+#include "driver/spi_master.h"
+#include "freertos/queue.h"
+#include <stdbool.h>
+
+#define MOTOR_PWM_DEFAULT_FREQ 500
+#define NUM_NEMA 3
+
+static esp_err_t s_init_motors(drv8711_handle_t motors[]) 
+{
+    spi_bus_config_t buscfg = {
+        .miso_io_num = GPIO_NUM_17,
+        .mosi_io_num = GPIO_NUM_7,
+        .sclk_io_num = GPIO_NUM_10,
+        .quadwp_io_num = -1,
+        .quadhd_io_num = -1,
+    };
+
+    drv8711_config_t config[NUM_NEMA] = {
+        {
+            .spi_cs_pin = GPIO_NUM_9,
+            .step_pin = GPIO_NUM_12,
+            .dir_pin = GPIO_NUM_11,
+            .sleep_pin = GPIO_NUM_8,
+            .fault_pin = GPIO_NUM_15,
+            .reset_pin = GPIO_NUM_5,
+            .spi_host = SPI2_HOST,
+            .channel_num = 0,
+            .timer_num = 0,
+            .default_freq = MOTOR_PWM_DEFAULT_FREQ,
+        }, 
+        {
+            .spi_cs_pin = GPIO_NUM_36,
+            .step_pin = GPIO_NUM_35,
+            .dir_pin = GPIO_NUM_16,
+            .sleep_pin = GPIO_NUM_8,
+            .fault_pin = GPIO_NUM_15,
+            .reset_pin = GPIO_NUM_5,
+            .spi_host = SPI2_HOST,
+            .channel_num = 1,
+            .timer_num = 1,
+            .default_freq = MOTOR_PWM_DEFAULT_FREQ,
+        }, 
+        {
+            .spi_cs_pin = GPIO_NUM_39,
+            .step_pin = GPIO_NUM_38,
+            .dir_pin = GPIO_NUM_37,
+            .sleep_pin = GPIO_NUM_8,
+            .fault_pin = GPIO_NUM_15,
+            .reset_pin = GPIO_NUM_5,
+            .spi_host = SPI2_HOST,
+            .channel_num = 2,
+            .timer_num = 2,
+            .default_freq = MOTOR_PWM_DEFAULT_FREQ,
+        }
+    };
+
+    spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
+    
+    for (size_t i = 0; i < NUM_NEMA; i++) {
+        drv8711_init(&motors[i], &config[i]);
+    }
+
+    return ESP_OK;
+
+}
+
+static esp_err_t s_update_motor(drv8711_handle_t handle, int8_t command)
+{    
+    drv8711_set_dir(handle, (command >= 0));
+    drv8711_set_freq(handle, drv8711_velocity_to_freq(handle, (command < 0) ? -1 * command : command));
+    return ESP_OK;
+}
 
 void arm_controller_task(void *pvParameters)
 {
-    ledc_timer_config_t motors_timer_config = {
-        .speed_mode         = LEDC_LOW_SPEED_MODE,
-        .timer_num          = LEDC_TIMER_0,
-        .duty_resolution    = LEDC_TIMER_8_BIT,
-        .freq_hz            = 5000,
-        .clk_cfg            = LEDC_AUTO_CLK
-    };
+    QueueHandle_t queue = (QueueHandle_t)pvParameters;
+    
+    drv8711_handle_t motors[NUM_NEMA] = {0};
+    s_init_motors(motors);
 
-    ESP_ERROR_CHECK_WITHOUT_ABORT(ledc_timer_config(&motors_timer_config));
-
-    a4990_config_t motors_config = {
-        .in1 = { .gpio = GPIO_NUM_0, .channel = LEDC_CHANNEL_0 },
-        .in2 = { .gpio = GPIO_NUM_1, .channel = LEDC_CHANNEL_1 },
-        .in3 = { .gpio = GPIO_NUM_2, .channel = LEDC_CHANNEL_2 },
-        .in4 = { .gpio = GPIO_NUM_3, .channel = LEDC_CHANNEL_4 },
-        .inh = GPIO_NUM_4,
-        .ef1 = GPIO_NUM_5,
-        .ef2 = GPIO_NUM_6,
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .timer = motors_timer_config.timer_num,
-        .duty_resolution = motors_timer_config.duty_resolution,
-        .freq_hz = motors_timer_config.freq_hz
-    };
-
-    a4990_handle_t motors;
-
-    a4990_init(&motors, &motors_config);
-    a4990_enable(motors);
-
-    a4990_set_output(motors, A4990_PHASE_A, 1.0f);
-
-    while (true);
+    arm_command_packet_t packet;
+    
+    while (true) {
+        if (xQueueReceive(queue, &packet, pdMS_TO_TICKS(100))) {
+            s_update_motor(motors[0], packet.stepper1);
+            s_update_motor(motors[1], packet.stepper2);
+            s_update_motor(motors[2], packet.stepper3);
+        }
+    }
 }

@@ -1,9 +1,9 @@
 #include <stdio.h>
-#include "arm_command.h"
+#include "arm_communication.h"
 #include "driver/uart.h"
 #include "esp_check.h"
 
-static const char *TAG = "arm_command";
+static const char *TAG = "arm_communication";
 
 static esp_err_t s_command_init()
 {
@@ -52,7 +52,7 @@ static void s_command_read(arm_command_packet_t *packet)
     }
 }
 
-void arm_command_task(void *pvParameters)
+void arm_communication_task(void *pvParameters)
 {
     s_command_init();
 
