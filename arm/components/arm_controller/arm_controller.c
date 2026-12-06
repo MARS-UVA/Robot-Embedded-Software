@@ -9,6 +9,7 @@
 #include "driver/spi_master.h"
 #include "freertos/queue.h"
 #include <stdbool.h>
+#include "esp_log.h"
 
 #define MOTOR_PWM_DEFAULT_FREQ 500
 #define NUM_NEMA 3
@@ -85,6 +86,9 @@ void arm_controller_task(void *pvParameters)
     
     while (true) {
         if (xQueueReceive(queue, &packet, pdMS_TO_TICKS(100))) {
+            ESP_LOGI("arm", "invalid=%u header=0x%02X s1=%d s2=%d s3=%d",
+            packet.invalid, packet.header,
+            packet.stepper1, packet.stepper2, packet.stepper3);
             drv8711_set_velocity(motors[0], packet.stepper1);
             drv8711_set_velocity(motors[1], packet.stepper2);
             drv8711_set_velocity(motors[2], packet.stepper3);

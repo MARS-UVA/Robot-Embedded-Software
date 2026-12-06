@@ -28,6 +28,8 @@
 #define MOTOR_PWM_HALF_DUTY (1U << (MOTOR_PWM_DUTY_RESOLUTION - 1))
 
 
+static const char *TAG = "NEMA";
+
 /* Full definition of the opaque type declared in DRV8711.h */
 struct drv8711_t {
     gpio_num_t step_pin;      // STEP pin, driven by LEDC as a PWM output
@@ -274,7 +276,7 @@ static esp_err_t s_set_freq(drv8711_handle_t handle, uint32_t freq) {
     if (curFreq == 0) {
         return ESP_FAIL;
     }
-
+    ESP_LOGI(TAG, "Frequency: %d", freq);
     while (curFreq != freq) {
         uint32_t nextFreq;
         if (curFreq > freq) {
@@ -340,6 +342,7 @@ esp_err_t drv8711_set_velocity(drv8711_handle_t handle, int32_t velocity)
         return ESP_ERR_INVALID_ARG;
     }
     esp_err_t err;
+    ESP_LOGI(TAG, "Velocity: %d", velocity);
     if (velocity > 0) {
         err = s_set_dir(handle, true);
         if (err != ESP_OK) return err;

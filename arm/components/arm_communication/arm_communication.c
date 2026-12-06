@@ -36,7 +36,7 @@ static void s_command_read(arm_command_packet_t *packet)
         UART_NUM_1,
         RxBuffer,
         sizeof(arm_command_packet_t),
-        0
+        pdMS_TO_TICKS(20)
     );
 
     if (RxBuffer[0] == 0xFF)
@@ -70,6 +70,6 @@ void arm_communication_task(void *pvParameters)
             uart_write_bytes(UART_NUM_1, &pkt, sizeof(arm_command_packet_t));
             pkt.invalid = 0xff; // Mark invalid so packet is not reused
         }
-        vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
