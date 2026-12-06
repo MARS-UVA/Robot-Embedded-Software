@@ -24,6 +24,8 @@
 #include "driver/ledc.h"
 
 #define MOTOR_PWM_SPEED_MODE LEDC_LOW_SPEED_MODE
+#define MOTOR_PWM_DUTY_RESOLUTION LEDC_TIMER_10_BIT
+#define MOTOR_PWM_HALF_DUTY (1U << (MOTOR_PWM_DUTY_RESOLUTION - 1))
 
 
 /* Full definition of the opaque type declared in DRV8711.h */
@@ -103,11 +105,11 @@ esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
     dev->reset_pin  = config->reset_pin;
     dev->sleep_pin  = config->sleep_pin;
 
-    // LEDC timer: 8-bit duty resolution (0-255), default frequency from config
+    // Ten bits allow the low STEP frequencies needed for slow motor movement.
     ledc_timer_config_t ledc_timer = {
         .speed_mode       = LEDC_LOW_SPEED_MODE,
         .timer_num        = config->timer_num,
-        .duty_resolution  = LEDC_TIMER_8_BIT, // 0-255 range
+        .duty_resolution  = MOTOR_PWM_DUTY_RESOLUTION,
         .freq_hz          = config->default_freq,             // default
         .clk_cfg          = LEDC_AUTO_CLK
     };
@@ -126,16 +128,6 @@ esp_err_t drv8711_init(drv8711_handle_t *handle, const drv8711_config_t *config)
         .hpoint = 0
     };
     err = ledc_channel_config(&ledc_channel);
-    if (err != ESP_OK) {
-        goto fail;
-    }
-    // initial duty cycle ~59% (150/255)
-    err = ledc_set_duty(MOTOR_PWM_SPEED_MODE, config->channel_num, 150);
-    if (err != ESP_OK) {
-        goto fail;
-    }
-    // commit new duty cycle to hardware register
-    err = ledc_update_duty(MOTOR_PWM_SPEED_MODE, config->channel_num);
     if (err != ESP_OK) {
         goto fail;
     }
@@ -273,27 +265,28 @@ void drv8711_apply_default_profile(drv8711_handle_t handle){
 
 
 // handle errors
-// Ramps the STEP pin's PWM frequency toward the target in +/-50 Hz steps
-// (instead of jumping straight to it), waiting 500 us between steps.
-// Note: loop bounds (i > freq + 50 / i < freq - 50) mean the final step
-// landing exactly on freq is never taken, so the ending frequency can end
-// up off from the requested freq by up to ~50-100 Hz.
-esp_err_t drv8711_set_freq(drv8711_handle_t handle, uint32_t freq) {
-    if (handle == NULL || freq > 25000) {
+// Ramps STEP in 50 Hz increments, then sets the exact requested frequency.
+static esp_err_t s_set_freq(drv8711_handle_t handle, uint32_t freq) {
+    if (handle == NULL || freq == 0 || freq > 25000) {
         return ESP_ERR_INVALID_ARG;
     }
     uint32_t curFreq = ledc_get_freq(LEDC_LOW_SPEED_MODE, handle->timer_num);
+    if (curFreq == 0) {
+        return ESP_FAIL;
+    }
 
-    if (curFreq > freq) {
-        // ramp down
-        for (uint32_t i = curFreq; i > freq + 50; i -= 50) {
-            ledc_set_freq(LEDC_LOW_SPEED_MODE, handle->timer_num, i);
-            esp_rom_delay_us(500);
+    while (curFreq != freq) {
+        uint32_t nextFreq;
+        if (curFreq > freq) {
+            nextFreq = curFreq - freq > 50 ? curFreq - 50 : freq;
+        } else {
+            nextFreq = freq - curFreq > 50 ? curFreq + 50 : freq;
         }
-    } else if (curFreq < freq) {
-        // ramp up
-        for (uint32_t i = curFreq; i < freq - 50; i += 50) {
-            ledc_set_freq(LEDC_LOW_SPEED_MODE, handle->timer_num, i);
+        if (ledc_set_freq(LEDC_LOW_SPEED_MODE, handle->timer_num, nextFreq) == 0) {
+            return ESP_FAIL;
+        }
+        curFreq = nextFreq;
+        if (curFreq != freq) {
             esp_rom_delay_us(500);
         }
     }
@@ -301,15 +294,15 @@ esp_err_t drv8711_set_freq(drv8711_handle_t handle, uint32_t freq) {
     return ESP_OK;
 }
 
-// Converts velocity in rotations/s to frequency (max 250kHz). 
-// Returns a uint32_t  
-uint32_t drv8711_velocity_to_freq(drv8711_handle_t handle, uint32_t v){
+// Converts velocity in radians/s to frequency (max 250kHz).
+// Returns a uint32_t
+uint32_t s_velocity_to_freq(drv8711_handle_t handle, uint32_t v){
     if (handle == NULL){
         return 0;
     }
     // desired motor speed 'v' (rotations/minute)
-    // v is passed in as rotation/second, so convert into rotations/min
-    v = v * 60;
+    // v is passed in as radians/second, so convert into rotations/min
+    v *= 9.5493;
     // full motor step angle = 1.8 deg
     // microstepping level 'n' = microsteps/step
     uint16_t current_ctrl = drv8711_read_register(handle, HPSD_REG_CTRL);
@@ -323,7 +316,7 @@ uint32_t drv8711_velocity_to_freq(drv8711_handle_t handle, uint32_t v){
 }
 
 // Sets the DIR pin level, with a 1 us settling delay before and after.
-esp_err_t drv8711_set_dir(drv8711_handle_t handle, bool dir)
+esp_err_t s_set_dir(drv8711_handle_t handle, bool dir)
 {
     if (handle == NULL) {
         return ESP_ERR_INVALID_ARG;
@@ -333,4 +326,33 @@ esp_err_t drv8711_set_dir(drv8711_handle_t handle, bool dir)
     esp_err_t err = gpio_set_level(handle->dir_pin, dir);
     esp_rom_delay_us(1);
     return err;
+}
+
+static esp_err_t s_set_step_duty(drv8711_handle_t handle, uint32_t duty)
+{
+    esp_err_t err = ledc_set_duty(LEDC_LOW_SPEED_MODE, handle->channel_num, duty);
+    return err == ESP_OK ? ledc_update_duty(LEDC_LOW_SPEED_MODE, handle->channel_num) : err;
+}
+
+esp_err_t drv8711_set_velocity(drv8711_handle_t handle, int32_t velocity)
+{
+    if (handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_err_t err;
+    if (velocity > 0) {
+        err = s_set_dir(handle, true);
+        if (err != ESP_OK) return err;
+        err = s_set_freq(handle, s_velocity_to_freq(handle, (uint32_t)velocity));
+        if (err != ESP_OK) return err;
+        return s_set_step_duty(handle, MOTOR_PWM_HALF_DUTY);
+    } else if (velocity < 0) {
+        err = s_set_dir(handle, false);
+        if (err != ESP_OK) return err;
+        err = s_set_freq(handle, s_velocity_to_freq(handle, (uint32_t)(-(int64_t)velocity)));
+        if (err != ESP_OK) return err;
+        return s_set_step_duty(handle, MOTOR_PWM_HALF_DUTY);
+    } else {
+        return s_set_step_duty(handle, 0);
+    }
 }

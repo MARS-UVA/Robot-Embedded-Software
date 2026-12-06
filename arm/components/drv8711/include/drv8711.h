@@ -89,26 +89,6 @@ esp_err_t drv8711_init(drv8711_handle_t *handle,
  */
 esp_err_t drv8711_deinit(drv8711_handle_t handle);
 
-
-/**
- * @brief Sets the direction of the motor.
- * 
- * @param handle Driver handle returned by drv8711_init().
- * @param dir Direction to set (true for one direction, false for the other).
- * @return esp_err_t ESP_OK on success, or an error code on failure.
- */
-esp_err_t drv8711_set_dir(drv8711_handle_t handle, bool dir);
-
-
-/**
- * @brief Sets the frequency to change motor speed.
- * 
- * @param handle Driver handle returned by drv8711_init().
- * @param freq New frequncy to be set to.
- * @return esp_err_t ESP_OK on success, or an error code on failure.
- */
-esp_err_t drv8711_set_freq(drv8711_handle_t handle, uint32_t freq);
-
 /**
  * @brief Reads a 12-bit value from a DRV8711 register over SPI.
  *
@@ -142,10 +122,4 @@ void drv8711_set_step_mode(drv8711_handle_t handle, drv8711_step_mode_t mode);
  */
 void drv8711_set_current_mA(drv8711_handle_t handle, uint16_t current_ma);
 
-/**
- * @brief Converts velocity to frequency
- *
- * @param handle Driver handle returned by drv8711_init().
- * @param v desired velocity.
- */
-uint32_t drv8711_velocity_to_freq(drv8711_handle_t handle, uint32_t v);
+esp_err_t drv8711_set_velocity(drv8711_handle_t handle, int32_t velocity);

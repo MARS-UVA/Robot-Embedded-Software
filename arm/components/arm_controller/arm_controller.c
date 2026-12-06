@@ -74,13 +74,6 @@ static esp_err_t s_init_motors(drv8711_handle_t motors[])
 
 }
 
-static esp_err_t s_update_motor(drv8711_handle_t handle, int8_t command)
-{    
-    drv8711_set_dir(handle, (command >= 0));
-    drv8711_set_freq(handle, drv8711_velocity_to_freq(handle, (command < 0) ? -1 * command : command));
-    return ESP_OK;
-}
-
 void arm_controller_task(void *pvParameters)
 {
     QueueHandle_t queue = (QueueHandle_t)pvParameters;
@@ -92,9 +85,13 @@ void arm_controller_task(void *pvParameters)
     
     while (true) {
         if (xQueueReceive(queue, &packet, pdMS_TO_TICKS(100))) {
-            s_update_motor(motors[0], packet.stepper1);
-            s_update_motor(motors[1], packet.stepper2);
-            s_update_motor(motors[2], packet.stepper3);
+            drv8711_set_velocity(motors[0], packet.stepper1);
+            drv8711_set_velocity(motors[1], packet.stepper2);
+            drv8711_set_velocity(motors[2], packet.stepper3);
+        } else {
+            for (int i = 0; i < 3; i++) {
+                drv8711_set_velocity(motors[i], 0);
+            }
         }
     }
 }
